@@ -1,0 +1,1432 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Processing Results - Distributed Video Processing</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="{{ url_for('static', filename='chart.js') }}"></script>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>📊 Processing Results & Analytics</h1>
+            <p>View completed video processing jobs and analytics data</p>
+        </header>
+
+        <div class="results-container">
+            <div class="job-list">
+                <h2>📋 Recent Processing Jobs</h2>
+                <div id="jobsList">
+                    <div style="text-align: center; padding: 40px; color: #666;">
+                        <div style="font-size: 3rem; margin-bottom: 20px;">⏳</div>
+                        <p>Loading jobs...</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="analytics-section" id="analyticsSection" style="display: none;">
+                <h2>📈 Processing Analytics</h2>
+                
+                <!-- Performance Charts Grid -->
+                <div class="chart-grid">
+                    <div class="chart-card">
+                        <h4>Performance Comparison</h4>
+                        <canvas id="performanceChart" width="400" height="300"></canvas>
+                    </div>
+                    <div class="chart-card">
+                        <h4>Speedup Analysis</h4>
+                        <canvas id="speedupChart" width="400" height="300"></canvas>
+                    </div>
+                    <div class="chart-card">
+                        <h4>CPU Utilization</h4>
+                        <canvas id="utilizationChart" width="400" height="300"></canvas>
+                    </div>
+                    <div class="chart-card">
+                        <h4>Processing Throughput</h4>
+                        <canvas id="fpsChart" width="400" height="300"></canvas>
+                    </div>
+                </div>
+
+                <!-- Additional Charts -->
+                <div class="chart-grid" style="margin-top: 20px;">
+                    <div class="chart-card">
+                        <h4>Operations Distribution</h4>
+                        <canvas id="operationsChart" width="400" height="300"></canvas>
+                    </div>
+                    <div class="chart-card">
+                        <h4>Memory Usage</h4>
+                        <canvas id="memoryChart" width="400" height="300"></canvas>
+                    </div>
+                    <div class="chart-card">
+                        <h4>Processing Timeline</h4>
+                        <canvas id="timelineChart" width="400" height="300"></canvas>
+                    </div>
+                    <div class="chart-card">
+                        <h4>Detection Results</h4>
+                        <canvas id="detectionChart" width="400" height="300"></canvas>
+                    </div>
+                </div>
+
+                <div id="detailedAnalytics" style="margin-top: 30px;">
+                    <!-- Detailed analytics will be populated here -->
+                </div>
+            </div>
+        </div>
+
+        <div style="text-align: center; margin-top: 30px;">
+            <a href="/" class="nav-button">🏠 Back to Dashboard</a>
+            <a href="/upload" class="nav-button">📤 Process New Video</a>
+        </div>
+    </div>
+
+   <script>
+    // Global variables
+    let currentCharts = null;
+    const SERVER_URL = 'http://localhost:5050'; // Server is on port 5050
+
+    // Load jobs when page loads
+    document.addEventListener('DOMContentLoaded', function() {
+        loadRealJobs();
+    });
+
+    async function loadRealJobs() {
+        try {
+            console.log('Loading jobs from:', `${SERVER_URL}/jobs`);
+            const response = await fetch(`${SERVER_URL}/jobs`);
+            if (!response.ok) {
+                throw new Error(`HTTP error! status: ${response.status}`);
+            }
+            const data = await response.json();
+            console.log('Jobs loaded:', data);
+            displayRealJobs(data.jobs);
+        } catch (error) {
+            console.error('Error loading jobs:', error);
+            displayError('Failed to load jobs: ' + error.message);
+        }
+    }
+
+    function displayRealJobs(jobs) {
+        const jobsList = document.getElementById('jobsList');
+        
+        if (!jobs || jobs.length === 0) {
+            jobsList.innerHTML = `
+                <div style="text-align: center; padding: 40px; color: #666;">
+                    <div style="font-size: 3rem; margin-bottom: 20px;">📹</div>
+                    <p>No processing jobs found</p>
+                    <p style="margin-top: 10px;">Upload a video to see processing results here</p>
+                </div>
+            `;
+            return;
+        }
+
+        jobsList.innerHTML = jobs.map(job => {
+            // Format the job data for display
+            const filename = job.job_id + (job.filename ? `_${job.filename}` : '_video.mp4');
+            const uploadTime = job.last_updated ? new Date(job.last_updated * 1000).toLocaleString() : 'Unknown';
+            const processingTime = job.result?.processing_time ? `${job.result.processing_time.toFixed(2)}s` : 'N/A';
+            const framesProcessed = job.result?.frames_processed || 'N/A';
+            const operations = job.result?.operations || job.operations || [];
+
+            return `
+            <div class="job-item">
+                <div class="job-header">
+                    <span class="job-id">${job.job_id}</span>
+                    <span class="job-status status-${job.status}">
+                        ${job.status.toUpperCase()}
+                    </span>
+                </div>
+                
+                <div style="margin-bottom: 10px;">
+                    <strong>File:</strong> ${filename}<br>
+                    <strong>Uploaded:</strong> ${uploadTime}
+                </div>
+
+                <div class="job-details">
+                    <div class="detail-item">
+                        <span class="detail-label">Processing Time</span>
+                        <span class="detail-value">${processingTime}</span>
+                    </div>
+                    <div class="detail-item">
+                        <span class="detail-label">Frames Processed</span>
+                        <span class="detail-value">${framesProcessed.toLocaleString()}</span>
+                    </div>
+                    <div class="detail-item">
+                        <span class="detail-label">Operations</span>
+                        <span class="detail-value">${Array.isArray(operations) ? operations.join(', ') : 'N/A'}</span>
+                    </div>
+                </div>
+
+                ${job.status === 'completed' ? `
+                    <div style="margin-top: 15px;">
+                        <a href="${SERVER_URL}/download/${job.job_id}" class="download-btn">
+                            📥 Download Processed Video
+                        </a>
+                        <button onclick="showRealAnalytics('${job.job_id}')" 
+                                style="margin-left: 10px; padding: 10px 20px; background: #17a2b8; color: white; border: none; border-radius: 5px; cursor: pointer;">
+                            📊 View Analytics
+                        </button>
+                    </div>
+                ` : ''}
+
+                ${job.status === 'processing' ? `
+                    <div style="margin-top: 15px;">
+                        <div class="progress-bar">
+                            <div class="progress-fill" style="width: ${job.progress}%"></div>
+                        </div>
+                        <div style="text-align: center; margin-top: 5px; color: #666;">
+                            ${job.progress}% complete - ${job.message || 'Processing...'}
+                        </div>
+                    </div>
+                ` : ''}
+
+                ${job.status === 'failed' ? `
+                    <div style="margin-top: 15px; color: #dc3545; font-style: italic;">
+                        ❌ Error: ${job.result?.error || job.message || 'Unknown error'}
+                    </div>
+                ` : ''}
+
+                ${job.status === 'processing_error' ? `
+                    <div style="margin-top: 15px; color: #ff9800; font-style: italic;">
+                        ⚠️ Processing Error: ${job.error || 'Job completed but results not stored properly'}
+                    </div>
+                ` : ''}
+            </div>
+            `;
+        }).join('');
+    }
+
+    function displayError(message) {
+        const jobsList = document.getElementById('jobsList');
+        jobsList.innerHTML = `
+            <div style="text-align: center; padding: 40px; color: #dc3545;">
+                <div style="font-size: 3rem; margin-bottom: 20px;">❌</div>
+                <p>${message}</p>
+                <p style="font-size: 0.9rem; margin-top: 10px;">Make sure the server is running on port 5050</p>
+                <button onclick="loadRealJobs()" style="margin-top: 15px; padding: 10px 20px; background: #dc3545; color: white; border: none; border-radius: 5px; cursor: pointer;">
+                    Retry
+                </button>
+            </div>
+        `;
+    }
+
+    async function showRealAnalytics(jobId) {
+        document.getElementById('analyticsSection').style.display = 'block';
+        
+        // Scroll to analytics section
+        document.getElementById('analyticsSection').scrollIntoView({ 
+            behavior: 'smooth' 
+        });
+
+        // Show loading state
+        const detailedAnalytics = document.getElementById('detailedAnalytics');
+        detailedAnalytics.innerHTML = `
+            <div style="text-align: center; padding: 20px;">
+                <div class="loading" style="margin: 0 auto;"></div>
+                <p>Loading analytics data...</p>
+            </div>
+        `;
+
+        // Clear existing charts
+        if (currentCharts) {
+            Object.values(currentCharts).forEach(chart => {
+                if (chart && typeof chart.destroy === 'function') {
+                    chart.destroy();
+                }
+            });
+        }
+
+        // Load analytics data for the specific job
+        await loadRealJobAnalytics(jobId);
+    }
+
+    async function loadRealJobAnalytics(jobId) {
+        try {
+            // Load analytics JSON file
+            console.log('Loading analytics from:', `${SERVER_URL}/processed/${jobId}_analytics.json`);
+            const analyticsResponse = await fetch(`${SERVER_URL}/processed/${jobId}_analytics.json`);
+            if (!analyticsResponse.ok) {
+                throw new Error('Analytics file not found');
+            }
+            
+            const analyticsData = await analyticsResponse.json();
+            console.log('Analytics loaded:', analyticsData);
+            displayRealAnalytics(analyticsData, jobId);
+            
+        } catch (error) {
+            console.error('Error loading analytics:', error);
+            
+            // Try to get basic info from job status
+            try {
+                console.log('Trying to load job status from:', `${SERVER_URL}/status/${jobId}`);
+                const statusResponse = await fetch(`${SERVER_URL}/status/${jobId}`);
+                if (statusResponse.ok) {
+                    const statusData = await statusResponse.json();
+                    displayBasicAnalytics(statusData, jobId);
+                } else {
+                    throw new Error('Could not load job status');
+                }
+            } catch (statusError) {
+                console.error('Error loading job status:', statusError);
+                displayAnalyticsError(jobId, error.message);
+            }
+        }
+    }
+
+    function displayRealAnalytics(analyticsData, jobId) {
+        const detailedAnalytics = document.getElementById('detailedAnalytics');
+        
+        const performanceMetrics = analyticsData.performance_metrics || {};
+        const summaryAnalytics = analyticsData.summary_analytics || {};
+        const operations = analyticsData.operations_performed || [];
+        
+        detailedAnalytics.innerHTML = `
+            <h3>Detailed Analytics for ${jobId}</h3>
+            
+            <div class="job-details" style="margin-top: 20px;">
+                <div class="detail-item">
+                    <span class="detail-label">Total Processing Time</span>
+                    <span class="detail-value">${performanceMetrics.total_processing_time?.toFixed(2) || 'N/A'}s</span>
+                </div>
+                <div class="detail-item">
+                    <span class="detail-label">Frames per Second</span>
+                    <span class="detail-value">${performanceMetrics.frames_per_second?.toFixed(2) || 'N/A'} FPS</span>
+                </div>
+                <div class="detail-item">
+                    <span class="detail-label">Total Frames</span>
+                    <span class="detail-value">${analyticsData.total_frames?.toLocaleString() || 'N/A'}</span>
+                </div>
+                <div class="detail-item">
+                    <span class="detail-label">Total Chunks</span>
+                    <span class="detail-value">${analyticsData.total_chunks || 'N/A'}</span>
+                </div>
+            </div>
+
+            ${operations.length > 0 ? `
+                <div style="margin-top: 25px;">
+                    <h4>Operations Performed</h4>
+                    <div style="display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px;">
+                        ${operations.map(op => `
+                            <span style="background: #667eea; color: white; padding: 5px 10px; border-radius: 15px; font-size: 0.9rem;">
+                                ${op}
+                            </span>
+                        `).join('')}
+                    </div>
+                </div>
+            ` : ''}
+
+            ${Object.keys(summaryAnalytics).length > 0 ? `
+                <div style="margin-top: 25px;">
+                    <h4>Detection Results</h4>
+                    <div class="job-details">
+                        ${'object_detection' in summaryAnalytics ? `
+                            <div class="detail-item">
+                                <span class="detail-label">Objects Detected</span>
+                                <span class="detail-value">${summaryAnalytics.object_detection.total_objects_detected || 0}</span>
+                            </div>
+                            <div class="detail-item">
+                                <span class="detail-label">Frames with Objects</span>
+                                <span class="detail-value">${summaryAnalytics.object_detection.frames_with_objects || 0}</span>
+                            </div>
+                            <div class="detail-item">
+                                <span class="detail-label">Avg Objects/Frame</span>
+                                <span class="detail-value">${summaryAnalytics.object_detection.average_objects_per_frame?.toFixed(2) || 0}</span>
+                            </div>
+                        ` : ''}
+                        
+                        ${'edge_detection' in summaryAnalytics ? `
+                            <div class="detail-item">
+                                <span class="detail-label">Frames with Edges</span>
+                                <span class="detail-value">${summaryAnalytics.edge_detection.frames_with_edges || 0}</span>
+                            </div>
+                            <div class="detail-item">
+                                <span class="detail-label">Edge Detection Rate</span>
+                                <span class="detail-value">${summaryAnalytics.edge_detection.percentage_frames_with_edges?.toFixed(1) || 0}%</span>
+                            </div>
+                        ` : ''}
+                        
+                        ${'face_detection' in summaryAnalytics ? `
+                            <div class="detail-item">
+                                <span class="detail-label">Faces Detected</span>
+                                <span class="detail-value">${summaryAnalytics.face_detection.total_faces_detected || 0}</span>
+                            </div>
+                            <div class="detail-item">
+                                <span class="detail-label">Frames with Faces</span>
+                                <span class="detail-value">${summaryAnalytics.face_detection.frames_with_faces || 0}</span>
+                            </div>
+                        ` : ''}
+                    </div>
+                </div>
+            ` : ''}
+
+            ${analyticsData.frame_level_analytics && analyticsData.frame_level_analytics.length > 0 ? `
+                <div style="margin-top: 25px;">
+                    <h4>Sample Frame Analytics</h4>
+                    <div style="background: #f8f9fa; padding: 15px; border-radius: 8px; max-height: 200px; overflow-y: auto;">
+                        ${analyticsData.frame_level_analytics.slice(0, 5).map(frame => `
+                            <div style="margin-bottom: 10px; padding: 10px; background: white; border-radius: 5px;">
+                                <strong>Frame ${frame.frame_index + 1}</strong> (Chunk ${frame.chunk_id}):
+                                ${frame.analytics.object_detection ? ` Objects: ${frame.analytics.object_detection.objects_detected || 0}` : ''}
+                                ${frame.analytics.edge_detection ? ` Edges: ${frame.analytics.edge_detection.edge_pixels || 0} pixels` : ''}
+                                ${frame.analytics.face_detection ? ` Faces: ${frame.analytics.face_detection.face_count || 0}` : ''}
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            ` : ''}
+        `;
+
+        // Create real charts with the analytics data
+        createRealCharts(analyticsData);
+    }
+
+    function displayBasicAnalytics(statusData, jobId) {
+        const detailedAnalytics = document.getElementById('detailedAnalytics');
+        const result = statusData.result || {};
+        
+        detailedAnalytics.innerHTML = `
+            <h3>Basic Analytics for ${jobId}</h3>
+            <div style="background: #fff3cd; padding: 15px; border-radius: 8px; margin-bottom: 20px;">
+                <strong>Note:</strong> Full analytics data not available. Showing basic job information.
+            </div>
+            
+            <div class="job-details" style="margin-top: 20px;">
+                <div class="detail-item">
+                    <span class="detail-label">Status</span>
+                    <span class="detail-value">${statusData.status}</span>
+                </div>
+                ${result.processing_time ? `
+                    <div class="detail-item">
+                        <span class="detail-label">Processing Time</span>
+                        <span class="detail-value">${result.processing_time.toFixed(2)}s</span>
+                    </div>
+                ` : ''}
+                ${result.frames_processed ? `
+                    <div class="detail-item">
+                        <span class="detail-label">Frames Processed</span>
+                        <span class="detail-value">${result.frames_processed.toLocaleString()}</span>
+                    </div>
+                ` : ''}
+                ${result.file_size ? `
+                    <div class="detail-item">
+                        <span class="detail-label">Output File Size</span>
+                        <span class="detail-value">${(result.file_size / 1024 / 1024).toFixed(2)} MB</span>
+                    </div>
+                ` : ''}
+            </div>
+        `;
+    }
+
+    function displayAnalyticsError(jobId, error) {
+        const detailedAnalytics = document.getElementById('detailedAnalytics');
+        detailedAnalytics.innerHTML = `
+            <div style="text-align: center; padding: 40px; color: #dc3545;">
+                <div style="font-size: 3rem; margin-bottom: 20px;">❌</div>
+                <h3>Error Loading Analytics</h3>
+                <p>Could not load analytics data for job ${jobId}</p>
+                <p style="font-size: 0.9rem; margin-top: 10px;">Error: ${error}</p>
+                <button onclick="showRealAnalytics('${jobId}')" style="margin-top: 15px; padding: 10px 20px; background: #dc3545; color: white; border: none; border-radius: 5px; cursor: pointer;">
+                    Retry
+                </button>
+            </div>
+        `;
+    }
+
+    function createRealCharts(analyticsData) {
+        // Initialize charts with real data
+        try {
+            if (window.VideoCharts && window.VideoCharts.createDashboardCharts) {
+                currentCharts = window.VideoCharts.createDashboardCharts(analyticsData);
+            } else {
+                throw new Error('Chart library not loaded');
+            }
+        } catch (error) {
+            console.error('Error creating charts:', error);
+            // Fallback to simple display
+            updateChartPlaceholders(analyticsData);
+        }
+    }
+
+    function updateChartPlaceholders(analyticsData) {
+        // Simple fallback display for charts
+        const performanceMetrics = analyticsData.performance_metrics || {};
+        const summaryAnalytics = analyticsData.summary_analytics || {};
+        
+        document.getElementById('performanceChart').innerHTML = `
+            <div style="padding: 20px; text-align: center;">
+                <div style="font-size: 2rem; margin-bottom: 10px;">⚡</div>
+                <div>FPS: ${performanceMetrics.frames_per_second?.toFixed(1) || 'N/A'}</div>
+                <div>Time: ${performanceMetrics.total_processing_time?.toFixed(1) || 'N/A'}s</div>
+            </div>
+        `;
+
+        document.getElementById('detectionChart').innerHTML = `
+            <div style="padding: 20px; text-align: center;">
+                <div style="font-size: 2rem; margin-bottom: 10px;">🔍</div>
+                <div>Objects: ${summaryAnalytics.object_detection?.total_objects_detected || 0}</div>
+                <div>Faces: ${summaryAnalytics.face_detection?.total_faces_detected || 0}</div>
+            </div>
+        `;
+    }
+
+   async function loadRealJobAnalytics(jobId) {
+        try {
+            console.log('Loading analytics from:', `${SERVER_URL}/processed/${jobId}_analytics.json`);
+            
+            const analyticsResponse = await fetch(`${SERVER_URL}/processed/${jobId}_analytics.json`);
+            
+            if (!analyticsResponse.ok) {
+                // Get more details about the error
+                const errorText = await analyticsResponse.text();
+                console.error('Server response:', analyticsResponse.status, errorText);
+                
+                if (analyticsResponse.status === 404) {
+                    throw new Error(`Analytics file not found on server: ${errorText}`);
+                } else if (analyticsResponse.status === 500) {
+                    throw new Error(`Server error: ${errorText}`);
+                } else {
+                    throw new Error(`HTTP error! status: ${analyticsResponse.status} - ${errorText}`);
+                }
+            }
+            
+            const analyticsData = await analyticsResponse.json();
+            console.log('Analytics loaded successfully');
+            
+            // Check if we have proper analytics data
+            if (Object.keys(analyticsData.summary_analytics || {}).length === 0) {
+                console.warn('Empty summary_analytics, checking frame-level data');
+                const enhancedData = enhanceAnalyticsData(analyticsData);
+                displayRealAnalytics(enhancedData, jobId);
+            } else {
+                displayRealAnalytics(analyticsData, jobId);
+            }
+            
+        } catch (error) {
+            console.error('Error loading analytics:', error);
+            
+            // Try to get basic info from job status as fallback
+            try {
+                console.log('Trying fallback: loading job status');
+                const statusResponse = await fetch(`${SERVER_URL}/status/${jobId}`);
+                if (statusResponse.ok) {
+                    const statusData = await statusResponse.json();
+                    displayBasicAnalytics(statusData, jobId);
+                } else {
+                    throw new Error('Could not load job status');
+                }
+            } catch (statusError) {
+                console.error('Error loading job status:', statusError);
+                displayAnalyticsError(jobId, error.message);
+            }
+        }
+    }
+function enhanceAnalyticsData(analyticsData) {
+    // If summary_analytics is empty, generate it from frame-level data
+    if (Object.keys(analyticsData.summary_analytics || {}).length === 0 && analyticsData.frame_level_analytics) {
+        console.log('Generating summary analytics from frame-level data...');
+        
+        const frameAnalytics = analyticsData.frame_level_analytics;
+        const operations = analyticsData.operations_performed || [];
+        
+        analyticsData.summary_analytics = {};
+        
+        // Generate motion analysis summary if motion_analysis was performed
+        if (operations.includes('motion_analysis')) {
+            const motionFrames = frameAnalytics.filter(frame => 
+                frame.analytics && frame.analytics.motion_detected
+            );
+            
+            const motionIntensities = frameAnalytics
+                .filter(frame => frame.analytics)
+                .map(frame => frame.analytics.motion_intensity || 0);
+            
+            if (motionFrames.length > 0) {
+                analyticsData.summary_analytics.motion_analysis = {
+                    frames_with_motion: motionFrames.length,
+                    average_motion_intensity: motionIntensities.reduce((a, b) => a + b, 0) / motionIntensities.length,
+                    max_motion_intensity: Math.max(...motionIntensities)
+                };
+            }
+        }
+        
+        // Generate object detection summary if object_detection was performed
+        if (operations.includes('object_detection')) {
+            const objectDetections = [];
+            const objectTypes = {};
+            let totalObjects = 0;
+            
+            for (const frame of frameAnalytics) {
+                if (frame.analytics.object_detection) {
+                    const detection = frame.analytics.object_detection;
+                    objectDetections.push(detection);
+                    totalObjects += detection.objects_detected || 0;
+                    
+                    for (const obj of detection.detections || []) {
+                        const type = obj.type || 'unknown';
+                        objectTypes[type] = (objectTypes[type] || 0) + 1;
+                    }
+                }
+            }
+            
+            if (objectDetections.length > 0) {
+                analyticsData.summary_analytics.object_detection = {
+                    total_objects_detected: totalObjects,
+                    frames_with_objects: objectDetections.length,
+                    percentage_frames_with_objects: (objectDetections.length / frameAnalytics.length) * 100,
+                    average_objects_per_frame: totalObjects / objectDetections.length,
+                    object_types: objectTypes
+                };
+            }
+        }
+    }
+    
+    return analyticsData;
+}
+    function displayRealAnalytics(analyticsData, jobId) {
+        const detailedAnalytics = document.getElementById('detailedAnalytics');
+        
+        const performanceMetrics = analyticsData.performance_metrics || {};
+        const summaryAnalytics = analyticsData.summary_analytics || {};
+        const operations = analyticsData.operations_performed || [];
+        
+        detailedAnalytics.innerHTML = `
+            <h3>Detailed Analytics for ${jobId}</h3>
+            
+            <div class="job-details" style="margin-top: 20px;">
+                <div class="detail-item">
+                    <span class="detail-label">Total Processing Time</span>
+                    <span class="detail-value">${performanceMetrics.total_processing_time?.toFixed(2) || 'N/A'}s</span>
+                </div>
+                <div class="detail-item">
+                    <span class="detail-label">Frames per Second</span>
+                    <span class="detail-value">${performanceMetrics.frames_per_second?.toFixed(2) || 'N/A'} FPS</span>
+                </div>
+                <div class="detail-item">
+                    <span class="detail-label">Total Frames</span>
+                    <span class="detail-value">${analyticsData.total_frames?.toLocaleString() || 'N/A'}</span>
+                </div>
+                <div class="detail-item">
+                    <span class="detail-label">Total Chunks</span>
+                    <span class="detail-value">${analyticsData.total_chunks || 'N/A'}</span>
+                </div>
+                <div class="detail-item">
+                    <span class="detail-label">Average Chunk Time</span>
+                    <span class="detail-value">${performanceMetrics.average_chunk_processing_time?.toFixed(2) || 'N/A'}s</span>
+                </div>
+            </div>
+
+            ${operations.length > 0 ? `
+                <div style="margin-top: 25px;">
+                    <h4>Operations Performed</h4>
+                    <div style="display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px;">
+                        ${operations.map(op => `
+                            <span style="background: #667eea; color: white; padding: 5px 10px; border-radius: 15px; font-size: 0.9rem;">
+                                ${op}
+                            </span>
+                        `).join('')}
+                    </div>
+                </div>
+            ` : ''}
+
+            ${Object.keys(summaryAnalytics).length > 0 ? `
+                <div style="margin-top: 25px;">
+                    <h4>Detection Results</h4>
+                    <div class="job-details">
+                        ${'object_detection' in summaryAnalytics ? `
+                            <div style="background: #e8f5e8; padding: 15px; border-radius: 8px; margin-bottom: 15px;">
+                                <h5 style="margin-top: 0; color: #2e7d32;">🎯 Object Detection Results</h5>
+                                <div class="job-details">
+                                    <div class="detail-item">
+                                        <span class="detail-label">Total Objects Detected</span>
+                                        <span class="detail-value" style="font-size: 1.2em; font-weight: bold;">${summaryAnalytics.object_detection.total_objects_detected?.toLocaleString() || 0}</span>
+                                    </div>
+                                    <div class="detail-item">
+                                        <span class="detail-label">Frames with Objects</span>
+                                        <span class="detail-value">${summaryAnalytics.object_detection.frames_with_objects?.toLocaleString() || 0} / ${analyticsData.total_frames?.toLocaleString() || 0}</span>
+                                    </div>
+                                    <div class="detail-item">
+                                        <span class="detail-label">Detection Rate</span>
+                                        <span class="detail-value">${summaryAnalytics.object_detection.percentage_frames_with_objects?.toFixed(1) || 0}%</span>
+                                    </div>
+                                    <div class="detail-item">
+                                        <span class="detail-label">Average Objects/Frame</span>
+                                        <span class="detail-value">${summaryAnalytics.object_detection.average_objects_per_frame?.toFixed(2) || 0}</span>
+                                    </div>
+                                </div>
+                                
+                                ${summaryAnalytics.object_detection.object_types ? `
+                                    <div style="margin-top: 15px;">
+                                        <h6>Object Types Distribution:</h6>
+                                        <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px;">
+                                            ${Object.entries(summaryAnalytics.object_detection.object_types).map(([type, count]) => `
+                                                <span style="background: #4caf50; color: white; padding: 4px 8px; border-radius: 12px; font-size: 0.8rem;">
+                                                    ${type}: ${count.toLocaleString()}
+                                                </span>
+                                            `).join('')}
+                                        </div>
+                                    </div>
+                                ` : ''}
+                                
+                                ${summaryAnalytics.object_detection.object_statistics ? `
+                                    <div style="margin-top: 15px;">
+                                        <h6>Object Statistics:</h6>
+                                        <div class="job-details">
+                                            <div class="detail-item">
+                                                <span class="detail-label">Max Objects in Frame</span>
+                                                <span class="detail-value">${summaryAnalytics.object_detection.object_statistics.max_objects_in_frame || 0}</span>
+                                            </div>
+                                            <div class="detail-item">
+                                                <span class="detail-label">Min Objects in Frame</span>
+                                                <span class="detail-value">${summaryAnalytics.object_detection.object_statistics.min_objects_in_frame || 0}</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                ` : ''}
+                            </div>
+                        ` : ''}
+                    </div>
+                </div>
+            ` : `
+                <div style="margin-top: 25px; background: #fff3cd; padding: 15px; border-radius: 8px;">
+                    <h4 style="margin-top: 0; color: #856404;">⚠️ Limited Analytics Data</h4>
+                    <p>Summary analytics are not available, but frame-level data exists. The system detected ${analyticsData.frame_level_analytics?.length || 0} frames with analytics data.</p>
+                    ${analyticsData.frame_level_analytics && analyticsData.frame_level_analytics.length > 0 ? `
+                        <button onclick="showSampleFrames('${jobId}')" style="margin-top: 10px; padding: 8px 16px; background: #ffc107; color: #856404; border: none; border-radius: 5px; cursor: pointer;">
+                            Show Sample Frame Data
+                        </button>
+                    ` : ''}
+                </div>
+            `}
+
+            ${analyticsData.frame_level_analytics && analyticsData.frame_level_analytics.length > 0 ? `
+                <div style="margin-top: 25px;">
+                    <h4>Frame Analytics Summary</h4>
+                    <div style="background: #f8f9fa; padding: 15px; border-radius: 8px;">
+                        <p><strong>Total Frames with Analytics:</strong> ${analyticsData.frame_level_analytics.length.toLocaleString()}</p>
+                        <p><strong>First Frame Sample:</strong></p>
+                        <div style="background: white; padding: 10px; border-radius: 5px; margin-top: 10px; font-size: 0.9rem;">
+                            ${(() => {
+                                const firstFrame = analyticsData.frame_level_analytics[0];
+                                let info = `Frame ${firstFrame.frame_index + 1} (Chunk ${firstFrame.chunk_id}): `;
+                                if (firstFrame.analytics.object_detection) {
+                                    info += `Objects: ${firstFrame.analytics.object_detection.objects_detected || 0}`;
+                                    if (firstFrame.analytics.object_detection.detections) {
+                                        info += ` (${firstFrame.analytics.object_detection.detections.slice(0, 3).map(d => d.type).join(', ')}${firstFrame.analytics.object_detection.detections.length > 3 ? '...' : ''})`;
+                                    }
+                                }
+                                return info;
+                            })()}
+                        </div>
+                    </div>
+                </div>
+            ` : ''}
+        `;
+
+        // Create real charts with the analytics data
+        createRealCharts(analyticsData);
+    }
+
+    function showSampleFrames(jobId) {
+        // This would show a modal or expandable section with sample frame data
+        alert('Sample frame data would be displayed here. This feature can be expanded to show detailed frame-by-frame analytics.');
+    }
+  
+  function displayRealAnalytics(analyticsData, jobId) {
+    const detailedAnalytics = document.getElementById('detailedAnalytics');
+    
+    const performanceMetrics = analyticsData.performance_metrics || {};
+    const summaryAnalytics = analyticsData.summary_analytics || {};
+    const operations = analyticsData.operations_performed || [];
+    const frameAnalytics = analyticsData.frame_level_analytics || [];
+    
+    detailedAnalytics.innerHTML = `
+        <h3>Detailed Analytics for ${jobId}</h3>
+        
+        <div class="job-details" style="margin-top: 20px;">
+            <div class="detail-item">
+                <span class="detail-label">Total Processing Time</span>
+                <span class="detail-value">${performanceMetrics.total_processing_time?.toFixed(2) || 'N/A'}s</span>
+            </div>
+            <div class="detail-item">
+                <span class="detail-label">Frames per Second</span>
+                <span class="detail-value">${performanceMetrics.frames_per_second?.toFixed(2) || 'N/A'} FPS</span>
+            </div>
+            <div class="detail-item">
+                <span class="detail-label">Total Frames</span>
+                <span class="detail-value">${analyticsData.total_frames?.toLocaleString() || 'N/A'}</span>
+            </div>
+            <div class="detail-item">
+                <span class="detail-label">Total Chunks</span>
+                <span class="detail-value">${analyticsData.total_chunks || 'N/A'}</span>
+            </div>
+            <div class="detail-item">
+                <span class="detail-label">Average Chunk Time</span>
+                <span class="detail-value">${performanceMetrics.average_chunk_processing_time?.toFixed(2) || 'N/A'}s</span>
+            </div>
+        </div>
+
+        ${operations.length > 0 ? `
+            <div style="margin-top: 25px;">
+                <h4>Operations Performed</h4>
+                <div style="display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px;">
+                    ${operations.map(op => `
+                        <span style="background: #667eea; color: white; padding: 5px 10px; border-radius: 15px; font-size: 0.9rem;">
+                            ${op}
+                        </span>
+                    `).join('')}
+                </div>
+            </div>
+        ` : ''}
+
+        ${Object.keys(summaryAnalytics).length > 0 ? `
+            <div style="margin-top: 25px;">
+                <h4>Detection Results</h4>
+                ${displayMotionAnalysisResults(summaryAnalytics, frameAnalytics)}
+            </div>
+        ` : `
+            <div style="margin-top: 25px;">
+                <h4>Motion Analysis Results</h4>
+                ${generateMotionAnalysisFromFrames(frameAnalytics, operations)}
+            </div>
+        `}
+
+        ${frameAnalytics.length > 0 ? `
+            <div style="margin-top: 25px;">
+                <h4>Frame Analytics Summary</h4>
+                <div style="background: #f8f9fa; padding: 15px; border-radius: 8px;">
+                    <p><strong>Total Frames with Analytics:</strong> ${frameAnalytics.length.toLocaleString()}</p>
+                    <p><strong>First Frame Sample:</strong></p>
+                    <div style="background: white; padding: 10px; border-radius: 5px; margin-top: 10px; font-size: 0.9rem;">
+                        ${getFirstFrameInfo(frameAnalytics[0])}
+                    </div>
+                    <button onclick="showMotionTimeline('${jobId}')" style="margin-top: 15px; padding: 8px 16px; background: #17a2b8; color: white; border: none; border-radius: 5px; cursor: pointer;">
+                        📊 Show Motion Timeline
+                    </button>
+                    <button onclick="showMotionHeatmap('${jobId}')" style="margin-top: 15px; margin-left: 10px; padding: 8px 16px; background: #28a745; color: white; border: none; border-radius: 5px; cursor: pointer;">
+                        🔥 Show Motion Heatmap
+                    </button>
+                </div>
+            </div>
+        ` : ''}
+    `;
+
+    // Create real charts with the analytics data
+    createRealCharts(analyticsData);
+}
+
+function displayMotionAnalysisResults(summaryAnalytics, frameAnalytics) {
+    if (summaryAnalytics.motion_analysis) {
+        const ma = summaryAnalytics.motion_analysis;
+        return `
+            <div style="background: #e8f5e8; padding: 15px; border-radius: 8px; margin-bottom: 15px;">
+                <h5 style="margin-top: 0; color: #2e7d32;">🏃 Motion Analysis Results</h5>
+                <div class="job-details">
+                    <div class="detail-item">
+                        <span class="detail-label">Frames with Motion</span>
+                        <span class="detail-value">${ma.frames_with_motion?.toLocaleString() || 0}</span>
+                    </div>
+                    <div class="detail-item">
+                        <span class="detail-label">Average Motion Intensity</span>
+                        <span class="detail-value">${ma.average_motion_intensity?.toFixed(4) || 0}</span>
+                    </div>
+                    <div class="detail-item">
+                        <span class="detail-label">Max Motion Intensity</span>
+                        <span class="detail-value">${ma.max_motion_intensity?.toFixed(4) || 0}</span>
+                    </div>
+                    <div class="detail-item">
+                        <span class="detail-label">Motion Detection Rate</span>
+                        <span class="detail-value">${((ma.frames_with_motion / frameAnalytics.length) * 100)?.toFixed(1) || 0}%</span>
+                    </div>
+                </div>
+            </div>
+        `;
+    }
+    return generateMotionAnalysisFromFrames(frameAnalytics, []);
+}
+
+function generateMotionAnalysisFromFrames(frameAnalytics, operations) {
+    if (!frameAnalytics.length || !operations.includes('motion_analysis')) {
+        return `
+            <div style="background: #fff3cd; padding: 15px; border-radius: 8px;">
+                <h5 style="margin-top: 0; color: #856404;">⚠️ Limited Motion Data</h5>
+                <p>Motion analysis was performed but detailed summary is not available.</p>
+            </div>
+        `;
+    }
+
+    // Calculate motion statistics from frame-level data
+    const motionFrames = frameAnalytics.filter(frame => 
+        frame.analytics && frame.analytics.motion_detected
+    );
+    
+    const motionIntensities = frameAnalytics
+        .filter(frame => frame.analytics)
+        .map(frame => frame.analytics.motion_intensity || 0);
+    
+    const totalMotionFrames = motionFrames.length;
+    const avgMotionIntensity = motionIntensities.length ? 
+        motionIntensities.reduce((a, b) => a + b, 0) / motionIntensities.length : 0;
+    const maxMotionIntensity = motionIntensities.length ? Math.max(...motionIntensities) : 0;
+
+    return `
+        <div style="background: #e8f5e8; padding: 15px; border-radius: 8px; margin-bottom: 15px;">
+            <h5 style="margin-top: 0; color: #2e7d32;">🏃 Motion Analysis Results (Calculated from Frames)</h5>
+            <div class="job-details">
+                <div class="detail-item">
+                    <span class="detail-label">Frames with Motion</span>
+                    <span class="detail-value">${totalMotionFrames.toLocaleString()} / ${frameAnalytics.length.toLocaleString()}</span>
+                </div>
+                <div class="detail-item">
+                    <span class="detail-label">Motion Detection Rate</span>
+                    <span class="detail-value">${((totalMotionFrames / frameAnalytics.length) * 100).toFixed(1)}%</span>
+                </div>
+                <div class="detail-item">
+                    <span class="detail-label">Average Motion Intensity</span>
+                    <span class="detail-value">${avgMotionIntensity.toFixed(4)}</span>
+                </div>
+                <div class="detail-item">
+                    <span class="detail-label">Max Motion Intensity</span>
+                    <span class="detail-value">${maxMotionIntensity.toFixed(4)}</span>
+                </div>
+            </div>
+            
+            <div style="margin-top: 15px;">
+                <h6>Motion Distribution:</h6>
+                <div style="background: white; padding: 10px; border-radius: 5px;">
+                    <div style="display: flex; align-items: center; gap: 10px;">
+                        <div style="flex: 1; background: #e9ecef; height: 20px; border-radius: 10px; overflow: hidden;">
+                            <div style="background: #28a745; height: 100%; width: ${(totalMotionFrames / frameAnalytics.length) * 100}%;"></div>
+                        </div>
+                        <span style="font-size: 0.9rem;">${totalMotionFrames} / ${frameAnalytics.length} frames</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    `;
+}
+
+function getFirstFrameInfo(firstFrame) {
+    let info = `Frame ${firstFrame.frame_index + 1} (Chunk ${firstFrame.chunk_id}): `;
+    
+    if (firstFrame.analytics) {
+        const ma = firstFrame.analytics;
+        info += `Motion: ${ma.motion_detected ? '✅ Detected' : '❌ None'}`;
+        if (ma.motion_detected) {
+            info += `, Intensity: ${ma.motion_intensity?.toFixed(4) || 0}`;
+            info += `, Regions: ${ma.motion_regions?.length || 0}`;
+        }
+    }
+    
+    return info;
+}
+
+// Complete motion visualization functions
+function showMotionTimeline(jobId) {
+    // Create a modal for the timeline
+    const modal = createModal('motionTimelineModal', '🏃 Motion Timeline Analysis');
+    
+    modal.innerHTML = `
+        <div style="padding: 20px;">
+            <div id="timelineLoading" style="text-align: center; padding: 40px;">
+                <div class="loading" style="margin: 0 auto;"></div>
+                <p>Loading motion timeline data...</p>
+            </div>
+            <div id="timelineContent" style="display: none;">
+                <div style="margin-bottom: 20px;">
+                    <div class="job-details">
+                        <div class="detail-item">
+                            <span class="detail-label">Total Frames Analyzed</span>
+                            <span class="detail-value" id="totalFramesCount">0</span>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">Frames with Motion</span>
+                            <span class="detail-value" id="motionFramesCount">0</span>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">Motion Detection Rate</span>
+                            <span class="detail-value" id="motionRate">0%</span>
+                        </div>
+                    </div>
+                </div>
+                <div style="background: white; padding: 15px; border-radius: 8px; margin-bottom: 20px;">
+                    <canvas id="motionTimelineChart" width="800" height="300"></canvas>
+                </div>
+                <div style="background: #f8f9fa; padding: 15px; border-radius: 8px;">
+                    <h4>Motion Activity Peaks</h4>
+                    <div id="motionPeaksList"></div>
+                </div>
+            </div>
+            <div id="timelineError" style="display: none; text-align: center; color: #dc3545;">
+                <p>❌ Could not load motion timeline data</p>
+            </div>
+        </div>
+    `;
+    
+    document.body.appendChild(modal);
+    
+    // Load and display the motion timeline
+    loadMotionTimelineData(jobId);
+}
+
+function showMotionHeatmap(jobId) {
+    // Create a modal for the heatmap
+    const modal = createModal('motionHeatmapModal', '🔥 Motion Heatmap Analysis');
+    
+    modal.innerHTML = `
+        <div style="padding: 20px;">
+            <div id="heatmapLoading" style="text-align: center; padding: 40px;">
+                <div class="loading" style="margin: 0 auto;"></div>
+                <p>Generating motion heatmap...</p>
+            </div>
+            <div id="heatmapContent" style="display: none;">
+                <div style="margin-bottom: 20px;">
+                    <div class="job-details">
+                        <div class="detail-item">
+                            <span class="detail-label">Heatmap Resolution</span>
+                            <span class="detail-value" id="heatmapResolution">20x20</span>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">Total Motion Events</span>
+                            <span class="detail-value" id="totalMotionEvents">0</span>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">Hotspot Areas</span>
+                            <span class="detail-value" id="hotspotCount">0</span>
+                        </div>
+                    </div>
+                </div>
+                <div style="background: white; padding: 15px; border-radius: 8px; margin-bottom: 20px; text-align: center;">
+                    <div id="heatmapContainer" style="display: inline-block; position: relative;"></div>
+                </div>
+                <div style="background: #f8f9fa; padding: 15px; border-radius: 8px;">
+                    <h4>Motion Hotspots</h4>
+                    <div id="hotspotList"></div>
+                </div>
+            </div>
+            <div id="heatmapError" style="display: none; text-align: center; color: #dc3545;">
+                <p>❌ Could not generate motion heatmap</p>
+            </div>
+        </div>
+    `;
+    
+    document.body.appendChild(modal);
+    
+    // Generate and display the heatmap
+    generateMotionHeatmap(jobId);
+}
+
+// Helper function to create modals
+function createModal(id, title) {
+    const modal = document.createElement('div');
+    modal.id = id;
+    modal.style.cssText = `
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(0,0,0,0.5);
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        z-index: 1000;
+    `;
+    
+    modal.innerHTML = `
+        <div style="background: white; border-radius: 10px; width: 90%; max-width: 1000px; max-height: 90vh; overflow-y: auto;">
+            <div style="padding: 20px; border-bottom: 1px solid #dee2e6; display: flex; justify-content: space-between; align-items: center;">
+                <h3 style="margin: 0;">${title}</h3>
+                <button onclick="document.getElementById('${id}').remove()" style="background: none; border: none; font-size: 1.5rem; cursor: pointer;">×</button>
+            </div>
+            <div id="${id}Content"></div>
+        </div>
+    `;
+    
+    return modal;
+}
+
+// Load motion timeline data and create chart
+async function loadMotionTimelineData(jobId) {
+    try {
+        const response = await fetch(`${SERVER_URL}/api/analytics/${jobId}`);
+        if (!response.ok) throw new Error('Failed to load analytics');
+        
+        const analyticsData = await response.json();
+        const frameAnalytics = analyticsData.frame_level_analytics || [];
+        
+        // Extract motion data
+        const motionData = [];
+        const frameNumbers = [];
+        let framesWithMotion = 0;
+        
+        frameAnalytics.forEach((frame, index) => {
+            if (frame.analytics) {
+                const motion = frame.analytics;
+                const intensity = motion.motion_intensity || 0;
+                motionData.push(intensity);
+                frameNumbers.push(index + 1);
+                
+                if (motion.motion_detected) {
+                    framesWithMotion++;
+                }
+            }
+        });
+        
+        // Update statistics
+        document.getElementById('totalFramesCount').textContent = frameAnalytics.length.toLocaleString();
+        document.getElementById('motionFramesCount').textContent = framesWithMotion.toLocaleString();
+        document.getElementById('motionRate').textContent = `${((framesWithMotion / frameAnalytics.length) * 100).toFixed(1)}%`;
+        
+        // Create timeline chart
+        createMotionTimelineChart(motionData, frameNumbers);
+        
+        // Find motion peaks
+        findMotionPeaks(motionData, frameNumbers);
+        
+        // Show content
+        document.getElementById('timelineLoading').style.display = 'none';
+        document.getElementById('timelineContent').style.display = 'block';
+        
+    } catch (error) {
+        console.error('Error loading motion timeline:', error);
+        document.getElementById('timelineLoading').style.display = 'none';
+        document.getElementById('timelineError').style.display = 'block';
+    }
+}
+
+function createMotionTimelineChart(motionData, frameNumbers) {
+    const ctx = document.getElementById('motionTimelineChart').getContext('2d');
+    
+    // Define thresholds for different motion levels
+    const lowThreshold = 0.01;
+    const mediumThreshold = 0.05;
+    
+    const backgroundColors = motionData.map(intensity => {
+        if (intensity > mediumThreshold) return 'rgba(220, 53, 69, 0.8)';    // High - Red
+        else if (intensity > lowThreshold) return 'rgba(255, 193, 7, 0.8)';  // Medium - Yellow
+        else return 'rgba(40, 167, 69, 0.8)';                               // Low - Green
+    });
+    
+    new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: frameNumbers,
+            datasets: [{
+                label: 'Motion Intensity',
+                data: motionData,
+                backgroundColor: backgroundColors,
+                borderColor: 'rgba(0,0,0,0.1)',
+                borderWidth: 1
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                title: {
+                    display: true,
+                    text: 'Motion Intensity Across Video Frames',
+                    font: { size: 16 }
+                },
+                tooltip: {
+                    callbacks: {
+                        label: function(context) {
+                            return `Frame ${context.label}: ${context.raw.toFixed(4)} intensity`;
+                        }
+                    }
+                },
+                legend: {
+                    display: false
+                }
+            },
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    title: {
+                        display: true,
+                        text: 'Motion Intensity'
+                    },
+                    ticks: {
+                        callback: function(value) {
+                            return value.toFixed(3);
+                        }
+                    }
+                },
+                x: {
+                    title: {
+                        display: true,
+                        text: 'Frame Number'
+                    },
+                    ticks: {
+                        maxTicksLimit: 20
+                    }
+                }
+            }
+        }
+    });
+}
+
+function findMotionPeaks(motionData, frameNumbers) {
+    const peaks = [];
+    const threshold = 0.02; // Minimum intensity to be considered a peak
+    
+    for (let i = 1; i < motionData.length - 1; i++) {
+        if (motionData[i] > threshold && 
+            motionData[i] > motionData[i - 1] && 
+            motionData[i] > motionData[i + 1]) {
+            peaks.push({
+                frame: frameNumbers[i],
+                intensity: motionData[i],
+                position: i
+            });
+        }
+    }
+    
+    // Sort by intensity (highest first) and take top 10
+    peaks.sort((a, b) => b.intensity - a.intensity);
+    const topPeaks = peaks.slice(0, 10);
+    
+    const peaksList = document.getElementById('motionPeaksList');
+    if (topPeaks.length > 0) {
+        peaksList.innerHTML = topPeaks.map(peak => `
+            <div style="display: flex; justify-content: space-between; align-items: center; padding: 8px; border-bottom: 1px solid #dee2e6;">
+                <span>Frame ${peak.frame}</span>
+                <span style="color: ${getIntensityColor(peak.intensity)}; font-weight: bold;">
+                    ${peak.intensity.toFixed(4)}
+                </span>
+                <span style="font-size: 0.8rem; color: #6c757d;">
+                    ${getIntensityLevel(peak.intensity)}
+                </span>
+            </div>
+        `).join('');
+    } else {
+        peaksList.innerHTML = '<p style="text-align: center; color: #6c757d;">No significant motion peaks detected</p>';
+    }
+}
+
+// Generate motion heatmap from frame data
+async function generateMotionHeatmap(jobId) {
+    try {
+        const response = await fetch(`${SERVER_URL}/api/analytics/${jobId}`);
+        if (!response.ok) throw new Error('Failed to load analytics');
+        
+        const analyticsData = await response.json();
+        const frameAnalytics = analyticsData.frame_level_analytics || [];
+        
+        // Assume video dimensions (you might want to get these from metadata)
+        const width = 1920;
+        const height = 1080;
+        const gridSize = 20; // 20x20 grid
+        
+        // Create heatmap grid
+        const heatmap = Array(gridSize).fill().map(() => Array(gridSize).fill(0));
+        let totalMotionEvents = 0;
+        
+        // Aggregate motion regions from all frames
+        frameAnalytics.forEach(frame => {
+            if (frame.analytics && frame.analytics.motion_regions) {
+                frame.analytics.motion_regions.forEach(region => {
+                    if (region.x !== undefined && region.y !== undefined) {
+                        // Convert coordinates to grid positions
+                        const gridX = Math.floor((region.x / width) * gridSize);
+                        const gridY = Math.floor((region.y / height) * gridSize);
+                        
+                        if (gridX >= 0 && gridX < gridSize && gridY >= 0 && gridY < gridSize) {
+                            heatmap[gridY][gridX] += region.area || 1;
+                            totalMotionEvents++;
+                        }
+                    }
+                });
+            }
+        });
+        
+        // Normalize heatmap values
+        const maxValue = Math.max(...heatmap.flat());
+        const normalizedHeatmap = heatmap.map(row => 
+            row.map(value => maxValue > 0 ? value / maxValue : 0)
+        );
+        
+        // Create heatmap visualization
+        createHeatmapVisualization(normalizedHeatmap, gridSize);
+        
+        // Update statistics
+        document.getElementById('heatmapResolution').textContent = `${gridSize}x${gridSize}`;
+        document.getElementById('totalMotionEvents').textContent = totalMotionEvents.toLocaleString();
+        
+        // Find hotspots
+        findMotionHotspots(normalizedHeatmap, gridSize);
+        
+        // Show content
+        document.getElementById('heatmapLoading').style.display = 'none';
+        document.getElementById('heatmapContent').style.display = 'block';
+        
+    } catch (error) {
+        console.error('Error generating heatmap:', error);
+        document.getElementById('heatmapLoading').style.display = 'none';
+        document.getElementById('heatmapError').style.display = 'block';
+    }
+}
+
+function createHeatmapVisualization(heatmap, gridSize) {
+    const container = document.getElementById('heatmapContainer');
+    const size = 400; // Container size in pixels
+    const cellSize = size / gridSize;
+    
+    container.innerHTML = '';
+    
+    // Create heatmap canvas
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    canvas.style.border = '2px solid #333';
+    
+    const ctx = canvas.getContext('2d');
+    
+    // Draw heatmap
+    for (let y = 0; y < gridSize; y++) {
+        for (let x = 0; x < gridSize; x++) {
+            const intensity = heatmap[y][x];
+            const color = getHeatmapColor(intensity);
+            
+            ctx.fillStyle = color;
+            ctx.fillRect(x * cellSize, y * cellSize, cellSize, cellSize);
+            
+            // Add grid lines
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+            ctx.strokeRect(x * cellSize, y * cellSize, cellSize, cellSize);
+        }
+    }
+    
+    container.appendChild(canvas);
+    
+    // Add legend
+    const legend = document.createElement('div');
+    legend.style.marginTop = '10px';
+    legend.style.display = 'flex';
+    legend.style.alignItems = 'center';
+    legend.style.justifyContent = 'center';
+    legend.style.gap = '10px';
+    
+    legend.innerHTML = `
+        <span style="font-size: 0.8rem;">Low</span>
+        <div style="display: flex; height: 20px; width: 200px; background: linear-gradient(to right, #28a745, #ffc107, #dc3545);"></div>
+        <span style="font-size: 0.8rem;">High</span>
+    `;
+    
+    container.appendChild(legend);
+}
+
+function findMotionHotspots(heatmap, gridSize) {
+    const hotspots = [];
+    const threshold = 0.3; // Minimum normalized value to be considered a hotspot
+    
+    for (let y = 0; y < gridSize; y++) {
+        for (let x = 0; x < gridSize; x++) {
+            if (heatmap[y][x] > threshold) {
+                hotspots.push({
+                    x: x,
+                    y: y,
+                    intensity: heatmap[y][x],
+                    area: `Area ${x + 1}-${y + 1}`
+                });
+            }
+        }
+    }
+    
+    // Sort by intensity (highest first)
+    hotspots.sort((a, b) => b.intensity - a.intensity);
+    
+    const hotspotList = document.getElementById('hotspotList');
+    document.getElementById('hotspotCount').textContent = hotspots.length.toLocaleString();
+    
+    if (hotspots.length > 0) {
+        hotspotList.innerHTML = hotspots.map(hotspot => `
+            <div style="display: flex; justify-content: space-between; align-items: center; padding: 8px; border-bottom: 1px solid #dee2e6;">
+                <span>${hotspot.area}</span>
+                <span style="color: ${getHeatmapColor(hotspot.intensity)}; font-weight: bold;">
+                    ${(hotspot.intensity * 100).toFixed(1)}%
+                </span>
+                <span style="font-size: 0.8rem; color: #6c757d;">
+                    Position: (${hotspot.x + 1}, ${hotspot.y + 1})
+                </span>
+            </div>
+        `).join('');
+    } else {
+        hotspotList.innerHTML = '<p style="text-align: center; color: #6c757d;">No significant motion hotspots detected</p>';
+    }
+}
+
+// Helper functions for colors and intensity levels
+function getIntensityColor(intensity) {
+    if (intensity > 0.05) return '#dc3545';    // High - Red
+    else if (intensity > 0.01) return '#ffc107'; // Medium - Yellow
+    else return '#28a745';                     // Low - Green
+}
+
+function getIntensityLevel(intensity) {
+    if (intensity > 0.05) return 'High';
+    else if (intensity > 0.01) return 'Medium';
+    else return 'Low';
+}
+
+function getHeatmapColor(intensity) {
+    // Convert intensity (0-1) to heatmap color (green-yellow-red)
+    if (intensity < 0.33) {
+        // Green to yellow
+        const r = Math.floor(255 * (intensity * 3));
+        return `rgb(${r}, 255, 0)`;
+    } else if (intensity < 0.66) {
+        // Yellow to orange
+        const r = 255;
+        const g = Math.floor(255 * (1 - (intensity - 0.33) * 3));
+        return `rgb(${r}, ${g}, 0)`;
+    } else {
+        // Orange to red
+        const r = 255;
+        const g = Math.floor(255 * (1 - (intensity - 0.66) * 3));
+        return `rgb(${r}, ${g}, 0)`;
+    }
+}
+
+// Add CSS for the loading animation
+const style = document.createElement('style');
+style.textContent = `
+    .loading {
+        display: inline-block;
+        width: 20px;
+        height: 20px;
+        border: 3px solid #f3f3f3;
+        border-top: 3px solid #667eea;
+        border-radius: 50%;
+        animation: spin 1s linear infinite;
+    }
+    
+    @keyframes spin {
+        0% { transform: rotate(0deg); }
+        100% { transform: rotate(360deg); }
+    }
+`;
+document.head.appendChild(style); 
+    // Auto-refresh jobs list every 10 seconds
+    setInterval(loadRealJobs, 10000);
+</script>
+
+    <style>
+        .loading {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #667eea;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</body>
+</html>

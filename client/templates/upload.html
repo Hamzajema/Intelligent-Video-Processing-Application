@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Upload Video - Distributed Video Processing</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>📤 Upload Video for Processing</h1>
+            <p>Select your video file and choose processing operations</p>
+        </header>
+
+        <div class="upload-container">
+            <form id="uploadForm" class="upload-form" enctype="multipart/form-data">
+                <div class="form-group">
+                    <label for="videoFile">🎥 Select Video File</label>
+                    <input type="file" id="videoFile" name="video" accept="video/*" class="file-input" required>
+                    <small style="color: #666; margin-top: 5px; display: block;">
+                        Supported formats: MP4, AVI, MOV, MKV (Max: 500MB)
+                    </small>
+                </div>
+
+                <div class="form-group">
+                    <label>⚙️ Processing Operations</label>
+                    <div class="operations-grid">
+                        <label class="operation-option">
+                            <input type="checkbox" name="operations" value="grayscale" checked>
+                            Grayscale
+                        </label>
+                        <label class="operation-option">
+                            <input type="checkbox" name="operations" value="edge_detection">
+                            Edge Detection
+                        </label>
+                        <label class="operation-option">
+                            <input type="checkbox" name="operations" value="blur">
+                            Gaussian Blur
+                        </label>
+                        <label class="operation-option">
+                            <input type="checkbox" name="operations" value="sharpen">
+                            Sharpen
+                        </label>
+                        <label class="operation-option">
+                            <input type="checkbox" name="operations" value="sepia">
+                            Sepia Tone
+                        </label>
+                        <label class="operation-option">
+                            <input type="checkbox" name="operations" value="face_detection">
+                            Face Detection
+                        </label>
+                        <label class="operation-option">
+                            <input type="checkbox" name="operations" value="motion_analysis">
+                            Motion Analysis
+                        </label>
+                        <label class="operation-option">
+                            <input type="checkbox" name="operations" value="object_detection">
+                            Object Detection
+                        </label>
+                    </div>
+                </div>
+
+                <button type="submit" class="submit-btn" id="submitBtn">
+                    🚀 Start Processing
+                </button>
+            </form>
+
+            <div class="progress-section" id="progressSection" style="display: none;">
+                <div class="progress-card">
+                    <div class="progress-info">
+                        <h3>🔄 Processing Video</h3>
+                        <span id="progressPercentage">0%</span>
+                    </div>
+                    <div class="progress-bar">
+                        <div class="progress-fill" id="progressFill"></div>
+                    </div>
+                    <div class="progress-text" id="progressText">
+                        Initializing processing...
+                    </div>
+                </div>
+
+                <div class="job-details" style="margin-top: 20px;">
+                    <div class="detail-item">
+                        <span class="detail-label">Job ID:</span>
+                        <span class="detail-value" id="jobId">-</span>
+                    </div>
+                    <div class="detail-item">
+                        <span class="detail-label">Status:</span>
+                        <span class="detail-value" id="jobStatus">-</span>
+                    </div>
+                    <div class="detail-item">
+                        <span class="detail-label">Elapsed Time:</span>
+                        <span class="detail-value" id="elapsedTime">-</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div style="text-align: center; margin-top: 30px;">
+            <a href="/" class="nav-button">🏠 Back to Dashboard</a>
+        </div>
+    </div>
+
+    <div id="notification" class="notification"></div>
+
+    <script>
+        let currentJobId = null;
+        let progressInterval = null;
+        let startTime = null;
+
+        document.getElementById('uploadForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            
+            const formData = new FormData();
+            const videoFile = document.getElementById('videoFile').files[0];
+            const operations = Array.from(document.querySelectorAll('input[name="operations"]:checked'))
+                                  .map(checkbox => checkbox.value);
+
+            if (!videoFile) {
+                showNotification('Please select a video file', 'error');
+                return;
+            }
+
+            if (operations.length === 0) {
+                showNotification('Please select at least one operation', 'error');
+                return;
+            }
+
+            formData.append('video', videoFile);
+            formData.append('operations', operations.join(','));
+
+            const submitBtn = document.getElementById('submitBtn');
+            submitBtn.disabled = true;
+            submitBtn.innerHTML = '⏳ Uploading...';
+
+            try {
+                const response = await fetch('/api/upload', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const data = await response.json();
+
+                if (response.ok) {
+                    currentJobId = data.job_id;
+                    startTime = new Date();
+                    showProgressSection();
+                    startProgressTracking();
+                    showNotification('Video uploaded successfully! Processing started.', 'success');
+                } else {
+                    throw new Error(data.error || 'Upload failed');
+                }
+            } catch (error) {
+                showNotification('Upload failed: ' + error.message, 'error');
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = '🚀 Start Processing';
+            }
+        });
+
+        function showProgressSection() {
+            document.getElementById('progressSection').style.display = 'block';
+            document.getElementById('jobId').textContent = currentJobId;
+            document.getElementById('jobStatus').textContent = 'Processing';
+        }
+
+        function startProgressTracking() {
+            progressInterval = setInterval(async () => {
+                try {
+                    const response = await fetch(`/api/status/${currentJobId}`);
+                    const data = await response.json();
+
+                    if (response.ok) {
+                        updateProgress(data);
+                        
+                        if (data.status === 'completed') {
+                            clearInterval(progressInterval);
+                            showCompletion(data.result);
+                        } else if (data.status === 'failed') {
+                            clearInterval(progressInterval);
+                            showError(data.result.error);
+                        }
+                    }
+                } catch (error) {
+                    console.error('Error fetching progress:', error);
+                }
+            }, 2000);
+        }
+
+        function updateProgress(data) {
+            const progress = data.progress || 0;
+            const progressFill = document.getElementById('progressFill');
+            const progressPercentage = document.getElementById('progressPercentage');
+            const progressText = document.getElementById('progressText');
+            const elapsedTimeElement = document.getElementById('elapsedTime');
+
+            progressFill.style.width = `${progress}%`;
+            progressPercentage.textContent = `${Math.round(progress)}%`;
+            progressText.textContent = data.progress_text || 'Processing...';
+
+            // Update elapsed time
+            if (startTime) {
+                const elapsed = Math.floor((new Date() - startTime) / 1000);
+                const minutes = Math.floor(elapsed / 60);
+                const seconds = elapsed % 60;
+                elapsedTimeElement.textContent = `${minutes}m ${seconds}s`;
+            }
+        }
+
+        function showCompletion(result) {
+            document.getElementById('jobStatus').textContent = 'Completed';
+            document.getElementById('progressText').textContent = 'Processing completed successfully!';
+            
+            showNotification('Video processing completed!', 'success');
+            
+            // Add download button
+            const progressCard = document.querySelector('.progress-card');
+            const downloadBtn = document.createElement('a');
+            downloadBtn.href = `/download/${currentJobId}`;
+            downloadBtn.className = 'download-btn';
+            downloadBtn.innerHTML = '📥 Download Processed Video';
+            downloadBtn.style.marginTop = '15px';
+            downloadBtn.style.display = 'inline-block';
+            
+            progressCard.appendChild(downloadBtn);
+        }
+
+        function showError(error) {
+            document.getElementById('jobStatus').textContent = 'Failed';
+            document.getElementById('progressText').textContent = `Error: ${error}`;
+            showNotification('Processing failed: ' + error, 'error');
+        }
+
+        function showNotification(message, type) {
+            const notification = document.getElementById('notification');
+            notification.textContent = message;
+            notification.className = `notification ${type} show`;
+            
+            setTimeout(() => {
+                notification.classList.remove('show');
+            }, 5000);
+        }
+
+        // File input styling
+        document.getElementById('videoFile').addEventListener('change', function(e) {
+            const fileName = e.target.files[0]?.name || 'No file chosen';
+            this.nextElementSibling.textContent = `Selected: ${fileName}`;
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Distributed Video Processing Service</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🎥 Distributed Video Processing & Analytics Service</h1>
+            <p>High-performance parallel video processing using threading and multiprocessing</p>
+        </header>
+
+        <div class="dashboard">
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <h3>Active Jobs</h3>
+                    <div id="active-jobs">0</div>
+                </div>
+                <div class="stat-card">
+                    <h3>Available Workers</h3>
+                    <div id="available-workers">0</div>
+                </div>
+                <div class="stat-card">
+                    <h3>Completed Jobs</h3>
+                    <div id="completed-jobs">0</div>
+                </div>
+            </div>
+        </div>
+
+        <nav class="main-nav">
+            <a href="/upload" class="nav-button">📤 Upload Video</a>
+            <a href="/results" class="nav-button">📊 View Results</a>
+        </nav>
+
+        <div class="features">
+            <h2>🚀 Features</h2>
+            <div class="feature-grid">
+                <div class="feature-card">
+                    <h3>🧵 Threading</h3>
+                    <p>I/O-bound tasks: Uploads, downloads, and progress tracking</p>
+                </div>
+                <div class="feature-card">
+                    <h3>🧠 Multiprocessing</h3>
+                    <p>CPU-bound tasks: Video processing and AI analytics</p>
+                </div>
+                <div class="feature-card">
+                    <h3>🔍 AI Analytics</h3>
+                    <p>Face detection, object recognition, motion analysis</p>
+                </div>
+                <div class="feature-card">
+                    <h3>📈 Real-time Monitoring</h3>
+                    <p>Live progress tracking and performance metrics</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="{{ url_for('static', filename='chart.js') }}"></script>
+    <script>
+        // Update system stats
+        async function updateStats() {
+            try {
+                const response = await fetch('/api/stats');
+                const data = await response.json();
+                
+                document.getElementById('active-jobs').textContent = data.active_jobs || 0;
+                document.getElementById('available-workers').textContent = data.available_workers || 0;
+                document.getElementById('completed-jobs').textContent = data.completed_jobs || 0;
+            } catch (error) {
+                console.error('Error fetching stats:', error);
+            }
+        }
+
+        // Update stats every 5 seconds
+        setInterval(updateStats, 5000);
+        updateStats();
+    </script>
+</body>
+</html>
